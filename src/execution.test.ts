@@ -1038,6 +1038,37 @@ describe("guarded Squid execution", () => {
     expect((rejected.cause as Error).message).toBe("User rejected")
   })
 
+  it("reports no transaction when a later leg fails before broadcasting", async () => {
+    const twoLegs = plan(
+      [quote(), quote({ requirement: { ...quote().requirement, id: "two" } })],
+      {
+        source: {
+          chainId: 1,
+          token: NATIVE_TOKEN_ADDRESS,
+          symbol: "ETH",
+          decimals: 18,
+        },
+      },
+    )
+    const mocked = clients({ destinationBalances: [0n, 10n, 0n, 10n] })
+    const failure = await executeSquidFunding(
+      input(twoLegs, { maxNativeFee: 11n }),
+      dependencies(mocked),
+    ).catch((error: unknown) => error)
+    if (!(failure instanceof SquidExecutionError))
+      throw new Error("Expected a SquidExecutionError")
+    expect(mocked.calls.send).toBe(1)
+    expect(failure.requirementId).toBe("two")
+    expect(failure.transactionHash).toBeUndefined()
+    expect(failure.transactionKind).toBeUndefined()
+    expect(failure.completedRoutes).toEqual([
+      { requirementId: "fund", transactionHash: `0x${"1".padStart(64, "a")}` },
+    ])
+    expect(failure.nativeFee).toBe(6n)
+    expect(failure.message).toContain("after earlier routes completed")
+    expect((failure.cause as Error).message).toContain("total-native-fee cap")
+  })
+
   it("treats status 404s, thrown fetches, and failed balance reads as pending", async () => {
     const indexingDelay = clients({ allowance: 10n })
     await expect(
