@@ -201,10 +201,13 @@ verification before removing an ambiguous marker.
 When execution fails after any transaction has been broadcast, the executor
 throws `SquidExecutionError`. It carries `completedRoutes` (requirement IDs and
 transaction hashes of finished legs), `requirementId` for the failed leg,
-`transactionHash` of the most recently broadcast transaction for that leg (an
-approval or the route itself), `nativeFee` committed to broadcast transactions
-so far, and the underlying error as `cause`. Failures
-before any broadcast throw plain errors because nothing has changed on-chain.
+`transactionHash` of the most recently broadcast transaction for that leg,
+`transactionKind` saying whether that transaction was an `"approval"` or the
+`"route"` itself, `nativeFee` committed to broadcast transactions so far, and
+the underlying error as `cause`. Both transaction fields are absent when the
+failed leg broadcast nothing; an `"approval"` means that leg's route was never
+broadcast. Failures before any broadcast throw plain errors because nothing has
+changed on-chain.
 
 ## Browser verification
 

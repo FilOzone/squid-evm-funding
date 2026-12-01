@@ -35,6 +35,7 @@ const MAX_RETRY_AFTER_MS = 5_000
 export class SquidExecutionError extends Error {
   readonly requirementId: string
   readonly transactionHash?: Hash
+  readonly transactionKind?: "approval" | "route"
   readonly completedRoutes: SquidExecutionResult["routes"]
   readonly nativeFee: bigint
 
@@ -43,18 +44,25 @@ export class SquidExecutionError extends Error {
     context: {
       requirementId: string
       transactionHash?: Hash
+      transactionKind?: "approval" | "route"
       completedRoutes: SquidExecutionResult["routes"]
       nativeFee: bigint
     },
   ) {
+    const stage =
+      context.transactionKind == null
+        ? "earlier routes completed"
+        : `the ${context.transactionKind} transaction was broadcast`
     super(
-      `Execution failed after funds were committed: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Execution failed after ${stage}: ${cause instanceof Error ? cause.message : String(cause)}`,
       { cause },
     )
     this.name = "SquidExecutionError"
     this.requirementId = context.requirementId
     if (context.transactionHash != null)
       this.transactionHash = context.transactionHash
+    if (context.transactionKind != null)
+      this.transactionKind = context.transactionKind
     this.completedRoutes = context.completedRoutes
     this.nativeFee = context.nativeFee
   }
@@ -359,6 +367,7 @@ export async function executeSquidFunding(
   let totalNativeRouteFee = 0n
   let committed = false
   let activeTransactionHash: Hash | undefined
+  let activeTransactionKind: "approval" | "route" | undefined
   let minimumNonce: number | undefined
   let confirmedBlockNumber: bigint | undefined
   const routes: Array<{ requirementId: string; transactionHash: Hash }> = []
@@ -422,6 +431,7 @@ export async function executeSquidFunding(
     throw new Error("Pending nonce did not catch up before broadcast")
   }
   const send = async (
+    kind: "approval" | "route",
     transaction: Transaction,
     remainingSource: bigint,
     sourceDebit = 0n,
@@ -487,6 +497,7 @@ export async function executeSquidFunding(
     // so a revert or receipt failure still reports what went on-chain.
     committed = true
     activeTransactionHash = transactionHash
+    activeTransactionKind = kind
     totalNativeFee += prepared.fee
     const receipt = await dependencies.publicClient.waitForTransactionReceipt({
       hash: transactionHash,
@@ -518,6 +529,7 @@ export async function executeSquidFunding(
       if (allowance !== planned.sourceAmount) {
         if (allowance > 0n)
           await send(
+            "approval",
             {
               to: plan.source.token,
               data: encodeFunctionData({
@@ -530,6 +542,7 @@ export async function executeSquidFunding(
             remainingSource,
           )
         await send(
+          "approval",
           {
             to: plan.source.token,
             data: encodeFunctionData({
@@ -574,6 +587,7 @@ export async function executeSquidFunding(
       now(),
     )
     const transactionHash = await send(
+      "route",
       {
         to: refreshed.target,
         data: refreshed.data,
@@ -636,6 +650,7 @@ export async function executeSquidFunding(
   for (let index = 0; index < plan.quotes.length; index += 1) {
     const planned = plan.quotes[index] as SquidPriceQuote
     activeTransactionHash = undefined
+    activeTransactionKind = undefined
     try {
       const transactionHash = await executeQuote(planned, index)
       routes.push({ requirementId: planned.requirement.id, transactionHash })
@@ -647,6 +662,7 @@ export async function executeSquidFunding(
       throw new SquidExecutionError(error, {
         requirementId: planned.requirement.id,
         transactionHash: activeTransactionHash,
+        transactionKind: activeTransactionKind,
         completedRoutes: [...routes],
         nativeFee: totalNativeFee,
       })

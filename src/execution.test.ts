@@ -970,6 +970,8 @@ describe("guarded Squid execution", () => {
       throw new Error("Expected a SquidExecutionError")
     expect(failure.requirementId).toBe("two")
     expect(failure.transactionHash).toBe(`0x${"2".padStart(64, "a")}`)
+    expect(failure.transactionKind).toBe("route")
+    expect(failure.message).toContain("after the route transaction")
     expect(failure.completedRoutes).toEqual([
       { requirementId: "fund", transactionHash: `0x${"1".padStart(64, "a")}` },
     ])
@@ -988,6 +990,7 @@ describe("guarded Squid execution", () => {
       throw new Error("Expected a SquidExecutionError")
     expect(timeout.completedRoutes).toEqual([])
     expect(timeout.transactionHash).toBe(`0x${"1".padStart(64, "a")}`)
+    expect(timeout.transactionKind).toBe("route")
     expect(timeout.message).toContain("poll limit")
 
     const preCommit = clients({ allowance: 10n })
@@ -1007,6 +1010,7 @@ describe("guarded Squid execution", () => {
     if (!(reverted instanceof SquidExecutionError))
       throw new Error("Expected a SquidExecutionError")
     expect(reverted.transactionHash).toBe(`0x${"1".padStart(64, "a")}`)
+    expect(reverted.transactionKind).toBe("route")
     expect(reverted.nativeFee).toBe(6n)
     expect((reverted.cause as Error).message).toBe("Transaction reverted")
 
@@ -1027,6 +1031,9 @@ describe("guarded Squid execution", () => {
     if (!(rejected instanceof SquidExecutionError))
       throw new Error("Expected a SquidExecutionError")
     expect(rejected.transactionHash).toBe(`0x${"1".padStart(64, "a")}`)
+    expect(rejected.transactionKind).toBe("approval")
+    expect(rejected.message).toContain("after the approval transaction")
+    expect(rejected.completedRoutes).toEqual([])
     expect(rejected.nativeFee).toBe(6n)
     expect((rejected.cause as Error).message).toBe("User rejected")
   })
